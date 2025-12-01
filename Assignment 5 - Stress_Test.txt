@@ -1,0 +1,256 @@
+tsh_blargh.c
+tsh.c
+tshref
+tshref-arm
+tshref.out
+tsh> /bin/cat in.txt
+5
+2
+9
+1
+7
+tsh> /usr/bin/sort < in.txt > out.txt
+tsh> /bin/cat out.txt
+1
+2
+5
+7
+9
+tsh> /ur/bin/sort < in.txt | /usr/bin/wc -l > out.txt
+tsh> /bin/cat out.txt
+       1
+tsh> /usr/bin/printf '5\n2\n9\n1\n7\n' > in.txt
+tsh> /bin/cat in.txt
+5
+2
+9
+1
+7
+tsh> /usr/bin/sort < in.txt | /usr/bin/wc -l
+       5
+tsh> /bin/ls | /usr/bin/wc -l > count.txt
+tsh> /bin/cat count.txt
+      45
+tsh> /usr/bin/sort < in.txt | /usr/bin/wc -l > out.txt
+tsh> /bin/cat out.txt
+       5
+tsh> /bin/ls -ZZZ | /usr/bin/wc -l 2> err.txt
+ls: invalid option -- Z
+usage: ls [-@ABCFGHILOPRSTUWXabcdefghiklmnopqrstuvwxy1%,] [--color=when] [-D format] [file ...]
+       0
+tsh> /bin/cat err.txt
+tsh> /bin/ls -ZZZZ | usr/bin/wc -l 2> err.txt
+usr/bin/wc: Command not found.
+ls: invalid option -- Z
+usage: ls [-@ABCFGHILOPRSTUWXabcdefghiklmnopqrstuvwxy1%,] [--color=when] [-D format] [file ...]
+tsh> /bin/ls -ZZZ 2> err.txt | /usr/bin/wc -l
+       0
+tsh> /bin/cat err.txt
+ls: invalid option -- Z
+usage: ls [-@ABCFGHILOPRSTUWXabcdefghiklmnopqrstuvwxy1%,] [--color=when] [-D format] [file ...]
+tsh> quit
+timhoefler@Tims-MacBook-Air Assignment5 % clear
+
+timhoefler@Tims-MacBook-Air Assignment5 % ./tsh
+tsh> /usr/bin/printf '5\n9\n1\n7\n' > in.txt
+tsh> /bin/ls > ls_full.txt
+tsh> /bin/echo FIRST > out.txt
+tsh> /bin/echo SECOND > out.txt
+tsh> /bin/cat out.txt
+SECOND
+tsh> /bin/echo FIRST > out2.txt
+tsh> /bin/echo SECOND >> out2.txt
+tsh> /bin/cat out2.txt
+FIRST
+SECOND
+tsh> /usr/bin/sort < in.txt
+1
+5
+7
+9
+tsh> /usr/bin/sort < in.txt > sorted.txt
+tsh> /bin/cat sorted.txt
+1
+5
+7
+9
+tsh> /bin/ls -ZZZ 2> err.txt
+tsh> /bin/cat err.txt
+ls: invalid option -- Z
+usage: ls [-@ABCFGHILOPRSTUWXabcdefghiklmnopqrstuvwxy1%,] [--color=when] [-D format] [file ...]
+tsh> /bin/ls -YYY 2>> err.txt
+tsh> /bin/cat err.txt
+ls: invalid option -- Z
+usage: ls [-@ABCFGHILOPRSTUWXabcdefghiklmnopqrstuvwxy1%,] [--color=when] [-D format] [file ...]
+ls: invalid option -- Y
+usage: ls [-@ABCFGHILOPRSTUWXabcdefghiklmnopqrstuvwxy1%,] [--color=when] [-D format] [file ...]
+tsh> /bin/ls | /usr/bin/wc -l
+      43
+tsh> /bin/ls -l | /usr/bin/grep Makefile | /usr/bin/wc -l
+       1
+tsh> /bin/ls -l | /usr/bin/grep "THIS_SHOULD_NOT_EXIST" | /usr/bin/wc -l
+       0
+tsh> /bin/cat in.txt | /usr/bin/sort | /usr/bin/wc -l 
+       4
+tsh> /usr/bin/printf '5\n2\n9\n1\n7\n' | /usr/bin/sort | /usr/bin/wc -l
+       5
+tsh> /bin/ls | /usr/bin/tee mid_ls.txt | /usr/bin/wc -l
+      44
+tsh> /bin/cat mid_ls.txt
+Assignment_5.pdf
+err.txt
+in.txt
+ls_full.txt
+Makefile
+mid_ls.txt
+myint
+myint.c
+myspin
+myspin.c
+mysplit
+mysplit.c
+mystop
+mystop.c
+out.txt
+out2.txt
+README
+sdriver.pl
+sorted.txt
+trace01.txt
+trace02.txt
+trace03.txt
+trace04.txt
+trace05.txt
+trace06.txt
+trace07.txt
+trace08.txt
+trace09.txt
+trace10.txt
+trace11.txt
+trace12.txt
+trace13.txt
+trace14.txt
+trace15.txt
+trace16.txt
+tsh
+tsh copy.c
+tsh_anna_vers.c
+tsh_backup.c
+tsh_blargh.c
+tsh.c
+tshref
+tshref-arm
+tshref.out
+tsh> /usr/bin/sort < in.txt | /usr/bin/wc -l
+       4
+tsh> /usr/bin/sort < in.txt | /usr/bin/grep '5' | /usr/bin/wc -l
+       1
+tsh> /bin/ls | /usr/bin/wc -l > count.txt
+tsh> /bin/cat count.txt
+      45
+tsh> /usr/bin/sort < in.txt | /usr/bin/grep '5' | /usr/bin/wc -l > out3.txt
+tsh> /bin/cat out3.txt
+       1
+tsh> /bin/ls | /usr/bin/wc -l > count_multi.txt
+tsh> /bin/ls | /usr/bin/wc -l >> count_multi.txt
+tsh> /bin/cat count_multi.txt
+      47
+      47
+tsh> /usr/bin/sort < in.txt | /usr/bin/wc -l > out4.txt
+tsh> /bin/cat out4.txt
+       4
+tsh> /usr/bin/sort < in.txt | /usr/bin/grep '5' | /usr/bin/wc -l > out5.txt
+tsh> /bin/cat out5.txt 
+       1
+tsh> /bin/ls | /usr/bin/wc -Z 2> wc_err.txt
+tsh> /bin/cat wc_err.txt
+/usr/bin/wc: illegal option -- Z
+usage: wc [-Lclmw] [file ...]
+tsh> /bin/ls -ZZZ 2> ls_err.txt | /usr/bin/wc -l
+       0
+tsh> /bin/cat ls_err.txt
+ls: invalid option -- Z
+usage: ls [-@ABCFGHILOPRSTUWXabcdefghiklmnopqrstuvwxy1%,] [--color=when] [-D format] [file ...]
+tsh> /usr/bin/sort < in.txt | /usr/bin/grep '5' | /usr/bin/wc -l > out6.txt 2> err2.txt
+tsh> /bin/cat out6.txt
+       1
+tsh> /bin/cat err2.txt
+tsh> /usr/bin/sort < in.txt | /usr/bin/tee mid_sorted.txt | /usr/bin/wc -l > out7.txt 2> err3.txt
+tsh> /bin/cat mid_sorted.txt
+1
+5
+7
+9
+tsh> /bin/cat out7.txt
+       4
+tsh> /bin/cat err3.txt
+tsh> /bin/ls | /usr/bin/sort > sorted_ls.txt | /usr/bin/wc -l
+       0
+tsh> /bin/cat sorted_ls.txt
+Assignment_5.pdf
+count_multi.txt
+count.txt
+err.txt
+err2.txt
+err3.txt
+in.txt
+ls_err.txt
+ls_full.txt
+Makefile
+mid_ls.txt
+mid_sorted.txt
+myint
+myint.c
+myspin
+myspin.c
+mysplit
+mysplit.c
+mystop
+mystop.c
+out.txt
+out2.txt
+out3.txt
+out4.txt
+out5.txt
+out6.txt
+out7.txt
+README
+sdriver.pl
+sorted_ls.txt
+sorted.txt
+trace01.txt
+trace02.txt
+trace03.txt
+trace04.txt
+trace05.txt
+trace06.txt
+trace07.txt
+trace08.txt
+trace09.txt
+trace10.txt
+trace11.txt
+trace12.txt
+trace13.txt
+trace14.txt
+trace15.txt
+trace16.txt
+tsh
+tsh copy.c
+tsh_anna_vers.c
+tsh_backup.c
+tsh_blargh.c
+tsh.c
+tshref
+tshref-arm
+tshref.out
+wc_err.txt
+tsh> /bin/ls > 
+Redirection operator > missing filename
+tsh> /bin/ls >>
+Redirection operator >> missing filename
+tsh> /usr/bin/sort <
+Redirection operator < missing filename
+tsh> ./this_does_not_exist > out8.txt
+tsh> /bin/cat out8.txt
+./this_does_not_exist: Command not found.
+tsh> 

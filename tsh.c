@@ -53,6 +53,16 @@ struct job_t {              /* The job struct */
     char cmdline[MAXLINE];  /* command line */
 };
 struct job_t jobs[MAXJOBS]; /* The job list */
+
+// Helper struct to hold command info including redirection
+struct cmd_info {
+    char* infile;    // Input redirection file
+    char* outfile;    // Output redirection file
+    char* errfile;    // Error redirection file
+    int append;       // Append flag for output redirection
+    int append_err;   // Append flag for error redirection
+    char* cmd_argv[MAXARGS]; // Argument list for execve after removed redirection operators. "cleaned"
+};
 /* End global variables */
 
 
@@ -155,7 +165,217 @@ int main(int argc, char **argv)
 
     exit(0); /* control never reaches here */
 }
-  
+
+/* 
+ * parse_redir - Parse the command line of any redirect operatorsand build the cmd_info struct.
+ * 
+ * Args:
+ *      argv: Argument list array (null terminated)
+ *      cmd_info: Pointer to cmd_info struct to populate
+ * 
+ * Purpose: Extract redirection operators and filenames from argv array, and populate cmd_info struct
+ * Returns: 0 on success, -1 on failure
+ */
+int parse_redir(char **argv, struct cmd_info *cmd_info) {
+    // Initilize cmd_info struct fields
+    cmd_info->infile = NULL;   // Input redirection file
+    cmd_info->outfile = NULL;  // Output redirection file
+    cmd_info->errfile = NULL;  // Error redirection file
+    cmd_info->append = 0;      // Append flag for output redirection
+    cmd_info->append_err = 0;  // Append flag for error redirection
+    int i, j = 0;
+
+    for (i = 0; argv[i] != NULL; i++){
+
+        if (!strcmp(argv[i], "<")){ // Input redirection
+            // Protect against missing filename
+            if (argv[i+1] == NULL){
+                printf("Redirection operator %s missing filename\n", argv[i]);
+                return -1;
+            }
+            cmd_info->infile = argv[i+1];     // argv i+1 is/should be the filename
+            cmd_info->append = 0;             // Clear append flag
+            i++;                              // Skip next argument since it's the filename
+        }
+        else if (!strcmp(argv[i], ">") || !strcmp(argv[i], ">>")){ // Output redirection
+            // Protect against missing filename
+            if (argv[i+1] == NULL){
+                printf("Redirection operator %s missing filename\n", argv[i]);
+                return -1;
+            }
+            cmd_info->outfile = argv[i+1];             // argv i+1 is/should be the filename
+            cmd_info->append = !strcmp(argv[i], ">>"); // Will set append flag = 1 if operator is >>, zero otherwise
+            i++;                                       // Skip next argument since it's the filename
+        }
+        else if (!strcmp(argv[i], "2>") || !strcmp(argv[i], "2>>")){ // Error redirection
+            // Protect against missing filename
+            if (argv[i+1] == NULL){
+                printf("Redirection operator %s missing filename\n", argv[i]);
+                return -1;
+            }
+            cmd_info->errfile = argv[i+1];                  // argv i+1 is/should be the filename
+            cmd_info->append_err = !strcmp(argv[i], "2>>"); // Will set append_err flag = 1 if operator is 2>>, zero otherwise
+            i++;                                            // Skip next argument since it's the filename
+        }
+        else{ 
+            cmd_info->cmd_argv[j++] = argv[i]; // If NOT a redirection operator, copy to cmd_argv
+        }
+
+    }
+
+    cmd_info->cmd_argv[j] = NULL;          // Null terminate cmd_argv
+    if (cmd_info->cmd_argv[0] == NULL){   // No command to execute after parsing (error check)
+        printf("Syntax Error: No commands specified\n");
+        return -1;
+    }
+
+    return 0;
+}
+
+/* 
+ * run_pipes - Execute a pipeline of commands with possible redirections
+ * Args:
+ *  pipeline: array of cmd_info structs for each command
+ *  num_cmds: number of commands in the pipeline
+ * 
+ * Returns: 0 on success, -1 on failure
+ */
+int run_pipes(struct cmd_info *pipeline, int num_cmds){
+    // TO BE IMPLEMENTED LATER IF WE HAVE TIME
+    int pipes[MAXJOBS - 1][2]; // Array to hold pipe file descriptors
+    pid_t pids[MAXJOBS];       // Array to hold child PIDs
+
+    // Create the needed pipes (num_cmds - 1 pipes for num_cmds commands)
+    for (int i = 0; i < num_cmds - 1; i++){
+        // Creates pipe and stores file descriptors in pipes[i]
+        if (pipe(pipes[i]) < 0){
+            unix_error("Pipe creation error");
+        }
+    }
+
+    for (int j = 0; j < num_cmds; j++){
+        pid_t pid = fork();
+
+        if (pid < 0){
+            unix_error("Fork error");
+        }
+        if (!pid){ // Child Process starts here
+            if (j > 0 && pipeline[j].infile == NULL){
+                // If not the first command, redirect stdin to read end of previous pipe
+                if (dup2(pipes[j - 1][0], STDIN_FILENO) < 0){
+                    unix_error("dup2 error for stdin in pipe");
+                }
+            }
+            if (j < num_cmds - 1 && pipeline[j].outfile == NULL){
+                // Not the last command, redirect stdout to write end of current pipe
+                if (dup2(pipes[j][1], STDOUT_FILENO) < 0){
+                    unix_error("dup2 error for stdout in pipe");
+                }
+            }
+
+            // ===== Support for any redirections specified for this command ======
+            // Support for input redirection
+            if (pipeline[j].infile != NULL){
+                // Open input file for reading
+                FILE* in_fd = fopen(pipeline[j].infile, "r");
+                if (in_fd == NULL){
+                    unix_error("Input file open error");
+                }
+                // Redirect stdin to infile
+                if (dup2(fileno(in_fd), STDIN_FILENO) < 0) {
+                    // Error should never happen... but added for robustness
+                    unix_error("dup2 error for input file");
+                }
+
+                fclose(in_fd); // Close original file descriptor
+            }
+
+            // Support for output redirection
+            if (pipeline[j].outfile != NULL){
+                // Open output file for writing (append or write)
+                FILE* out_fd;
+                if (pipeline[j].append){
+                    out_fd = fopen(pipeline[j].outfile, "a"); // Append mode
+                }
+                else{
+                    out_fd = fopen(pipeline[j].outfile, "w"); // write mode
+                }
+                if (out_fd == NULL){
+                    // Robust error detection
+                    unix_error("Output file open error");
+                }
+
+                // Redirect stdout to outfile
+                if (dup2(fileno(out_fd), STDOUT_FILENO) < 0){
+                    // Error should never happen... but added for robustness
+                    unix_error("dup2 error for output file");
+                }
+                fclose(out_fd); // Close original file descriptor
+            }
+
+            // Support for error redirection
+            if (pipeline[j].errfile != NULL){
+                // Open error file for writing (append or write)
+                FILE* err_fd;
+                if (pipeline[j].append_err){
+                    err_fd = fopen(pipeline[j].errfile, "a"); // Append mode
+                }
+                else{
+                    err_fd = fopen(pipeline[j].errfile, "w"); // write mode
+                }
+
+                if (err_fd == NULL){
+                    // Robut error detection
+                    unix_error("Error file open error");
+                }
+
+                // Redirect stderr to errfile
+                if (dup2(fileno(err_fd), STDERR_FILENO) < 0) {
+                    // Error should never happen... but added for robustness
+                    unix_error("dup2 error for error file");
+                }
+                fclose(err_fd); // Close original file descriptor
+            }
+
+
+            // Close all pipe fds in child
+            for (int k = 0; k < num_cmds - 1; k++){
+                close(pipes[k][0]);
+                close(pipes[k][1]);
+            }
+
+            // Execute command
+            int execve_err = execve(pipeline[j].cmd_argv[0], pipeline[j].cmd_argv, environ);
+            if (execve_err < 0){
+                printf("%s: Command not found.\n", pipeline[j].cmd_argv[0]);
+                exit(0);
+            }
+        }
+        else{
+            // Parent process - save child PIDs
+            pids[j] = pid;      
+        }
+    }
+
+    for (int z = 0; z < num_cmds - 1; z++){
+        // Close all pipe fds in parent so children can see EOF
+        close(pipes[z][0]);
+        close(pipes[z][1]);
+    
+    }
+
+    for (int j = 0; j < num_cmds; j++){
+        // Wait for all child processes to finish
+        int status;
+        if (waitpid(pids[j], &status, 0) < 0 && (errno != ECHILD)){
+            unix_error("waitpid error");
+        };
+
+    }
+
+    return 0;
+}
+
 /* 
  * eval - Evaluate the command line that the user has just typed in
  * 
@@ -168,12 +388,13 @@ int main(int argc, char **argv)
  * when we type ctrl-c (ctrl-z) at the keyboard.  
 */
 void eval(char *cmdline){
+    char* argv[MAXARGS];               // Argument list prior to parsing redirection operators
+    int num_cmds = 0;                  // Number of commands in pipeline
+    //struct cmd_info ci;              // Create cmd_info struct to hold redirection info
+    struct cmd_info pipeline[MAXJOBS]; // For multiple commands (pipes)
 
-    char* argv[MAXARGS];
-    //char cmdL_buf[MAXLINE];    //Following suite as parseline & creating local copy of cmdline
-    //strcpy(cmdL_buf, cmdline);
 
-    int bg  = parseline(cmdline, argv);
+    int bg  = parseline(cmdline, argv); // Parses line into argv array and returns if background job
     
     if (argv[0] == NULL){ // Ignore empty lines
         return;    
@@ -183,8 +404,65 @@ void eval(char *cmdline){
     if (builtin_cmd(argv)){
         return;
     }
+
+    // ======================== Scan for Pipes & Redirection Operators ================================
+    int num_pipes = 0; // Number of pipes detected
+    for (int k = 0; argv[k] != NULL; k++){
+        if (!strcmp(argv[k], "|")){
+            num_pipes++;
+        }
+    }
+
+    // Simple case of no pipes
+    if (num_pipes == 0 ){
+        if (parse_redir(argv, &pipeline[0]) < 0) {
+            return;   // Error parsing redirection
+        }
+        num_cmds = 1; // Only one command to run
+    }
+    // More complex case of pipes... or MANY pipes! 
+    else{
+        char* cmdv[MAXJOBS][MAXARGS]; // Array to hold individual command argv arrays
+        int cmd_argc[MAXJOBS];        // Count of arguments for each command
+        int i = 0;                    // Index for argv array
+        num_cmds = 0;
+
+        // Protect against indexing past end of argv
+        while (argv[i] != NULL){
+            int j = 0;                // Index for cmdv[num_cmds]
+
+            // Extract commands, arg by arg, until pipe or end of argv array
+            while (argv[i] != NULL && (strcmp(argv[i], "|") != 0)){
+                cmdv[num_cmds][j++] = argv[i++]; // Copy argument to 'current' working command
+            }
+            cmdv[num_cmds][j] = NULL; // Null terminate each command 
+            cmd_argc[num_cmds] = j;   // Save # of arguments for this command
+            num_cmds++;
+
+            // Check if argv is null to avoid overrunning array (needed due to inner loop incrementing "i")
+            if (argv[i] == NULL){
+                break;
+            }
+            i++; // Skip over pipe symbol to move onto next command
+        }
+
+        // Parse redirection operators for each command in pipeline
+        for (int k = 0; k < num_cmds; k++){
+            // cmdv[k] is multiple smaller "argv arrays" correlating to command number k
+            //pipeline[k] is cmd_info struct for command number k (with any redirection info)
+            if (parse_redir(cmdv[k], &pipeline[k]) < 0) {
+                return;   // Error in redirection parsing for any of the separated commands
+            }
+        }
+
+        run_pipes(pipeline, num_cmds);
+        return;
+    }
+
+
     
-    // Block all interrupt signals before forking
+    
+    // Block sigchld interrupt signals before forking
     sigset_t mask, prev_mask;
     sigemptyset(&mask);         // Clear the mask first
     sigaddset(&mask, SIGCHLD);  // Child status change
@@ -193,6 +471,9 @@ void eval(char *cmdline){
     }
 
     pid_t chld_pid = fork();   // Create fork and save child pid
+    if (chld_pid < 0){         // Fork error (should never happen but... robustness!)
+        unix_error("Fork error");
+    }
     if (!chld_pid){            // IF we are the child... (child's pid == 0)
         if (setpgid(0,0) < 0) {
             unix_error("setpgid error");
@@ -201,12 +482,73 @@ void eval(char *cmdline){
             unix_error("sigprocmask error");
         }
 
+        // Handle I/O Redirection below (if necesaary):
+        if (pipeline[0].infile != NULL){
+            // Open input file for reading
+            FILE* in_fd = fopen(pipeline[0].infile, "r");
+            if (in_fd == NULL){
+                unix_error("Input file open error");
+            }
+            // Redirect stdin to infile
+            if (dup2(fileno(in_fd), STDIN_FILENO) < 0) {
+                // Error should never happen... but added for robustness
+                unix_error("dup2 error for input file");
+            }
+
+            fclose(in_fd); // Close original file descriptor
+        }
+
+        if (pipeline[0].outfile != NULL){
+            // Open output file for writing (append or write)
+            FILE* out_fd;
+            if (pipeline[0].append){
+                out_fd = fopen(pipeline[0].outfile, "a"); // Append mode
+            }
+            else{
+                out_fd = fopen(pipeline[0].outfile, "w"); // write mode
+            }
+
+            if (out_fd == NULL){
+                // Robust error detection
+                unix_error("Output file open error");
+            }
+            // Redirect stdout to outfile
+            if (dup2(fileno(out_fd), STDOUT_FILENO) < 0){
+                // Error should never happen... but added for robustness
+                unix_error("dup2 error for output file");
+            }
+
+            fclose(out_fd); // Close original file descriptor
+        }
+
+        if (pipeline[0].errfile != NULL){
+            // Open error file for writing (append or write)
+            FILE* err_fd;
+            if (pipeline[0].append_err){
+                err_fd = fopen(pipeline[0].errfile, "a"); // Append mode
+            }
+            else{
+                err_fd = fopen(pipeline[0].errfile, "w"); // write mode
+            }
+
+            if (err_fd == NULL){
+                // Robut error detection
+                unix_error("Error file open error");
+            }
+            // Redirect stderr to errfile
+            if (dup2(fileno(err_fd), STDERR_FILENO) < 0) {
+                // Error should never happen... but added for robustness
+                unix_error("dup2 error for error file");
+            }
+            fclose(err_fd); // Close original file descriptor
+        }
+
         // Try and Execute the command (save return value):
-        int execve_err = execve(argv[0], argv, environ); 
+        int execve_err = execve(pipeline[0].cmd_argv[0], pipeline[0].cmd_argv, environ); 
 
         //If command was not able to execute, exit child process:
         if (execve_err < 0){
-            printf("%s: Command not found.\n", argv[0]);
+            printf("%s: Command not found.\n", pipeline[0].cmd_argv[0]);
             exit(0);
         }
     }
@@ -231,9 +573,7 @@ void eval(char *cmdline){
     }
 
     return;
-}  
-
-
+}
 
 /* 
  * parseline - Parse the command line and build the argv array.
@@ -252,38 +592,38 @@ int parseline(const char *cmdline, char **argv)
 
     strcpy(buf, cmdline);
     buf[strlen(buf)-1] = ' ';  /* replace trailing '\n' with space */
-    while (*buf && (*buf == ' ')) /* ignore leading spaces */
-	buf++;
+    while (*buf && (*buf == ' ')){  /* ignore leading spaces */
+        buf++;
+    }
 
     /* Build the argv list */
     argc = 0;
-    if (*buf == '\'') {
-	buf++;
-	delim = strchr(buf, '\'');
+    if (*buf == '\'') { //If argument starts with apostrophe
+	    buf++;          //Move past the opening apostrophe
+	    delim = strchr(buf, '\''); //Pointer to closing apostrophe (sets end of argument)
     }
     else {
-	delim = strchr(buf, ' ');
+	    delim = strchr(buf, ' ');  //Pointer to first space sets end of argument
     }
 
     while (delim) {
-	argv[argc++] = buf;
-	*delim = '\0';
-	buf = delim + 1;
-	while (*buf && (*buf == ' ')) /* ignore spaces */
-	       buf++;
+	    argv[argc++] = buf;  //Set pointer to the start of argument in argv array
+	    *delim = '\0';       //Terminate argument with null terminator (effectively making a string)
+	    buf = delim + 1;
+	    while (*buf && (*buf == ' ')) buf++; /* ignore leading spaces */
 
-	if (*buf == '\'') {
-	    buf++;
-	    delim = strchr(buf, '\'');
-	}
-	else {
-	    delim = strchr(buf, ' ');
-	}
+	    if (*buf == '\'') {
+	        buf++; 
+	        delim = strchr(buf, '\'');
+	    }
+	    else {
+	        delim = strchr(buf, ' ');
+	    }
     }
     argv[argc] = NULL;
     
     if (argc == 0)  /* ignore blank line */
-	return 1;
+	    return 1;
 
     /* should the job run in the background? */
     if ((bg = (*argv[argc-1] == '&')) != 0) {
@@ -490,7 +830,7 @@ void sigtstp_handler(int sig)
     if (pid != 0){
         // Send SIGTSTP to entire process group
         if (kill(-pid, SIGTSTP) < 0 && errno != ESRCH){
-            unix_error("Kill (SIGSTP) error");
+            unix_error("Kill (SIGTSTP) error");
         }
     }
     errno = old_errno; // Restore original errno
